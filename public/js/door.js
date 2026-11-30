@@ -759,6 +759,7 @@
     }
   }
 
+  var pinWait = null;
   function pressKey(k) {
     if (unlocking || $('pin').hidden) return;
     if (k === 'back') pinValue = pinValue.slice(0, -1);
@@ -767,7 +768,12 @@
     if (navigator.vibrate) navigator.vibrate(8);
     $('pin-error').textContent = '';
     renderPinBoxes();
-    if (k !== 'back' && pinLengths.indexOf(pinValue.length) !== -1) tryUnlock();
+    clearTimeout(pinWait);
+    if (k === 'back' || pinLengths.indexOf(pinValue.length) === -1) return;
+    // When tonight's PINs differ in length (say 4 and 5 digits), wait a moment at the shorter length for the
+    // next digit. Otherwise every longer PIN is tried short first, and the server counts that as a wrong PIN.
+    if (pinValue.length < maxPinLen()) pinWait = setTimeout(function () { if (!$('pin').hidden && !unlocking) tryUnlock(); }, 900);
+    else tryUnlock();
   }
 
   async function tryUnlock() {
@@ -908,6 +914,18 @@
     $('btn-logout').textContent = 'Sign out of ' + session.device.name;
   }
 
+  // The organizer's phone: if this browser is also signed in to the admin, More links to Status and this event's Door tab.
+  // Staff phones get a 401 here and never see the links.
+  function checkAdmin() {
+    var box = $('admin-links');
+    if (!box || !session || !session.event) return;
+    $('admin-door').setAttribute('href', '/admin#/event/' + encodeURIComponent(session.event.id) + '/door');
+    if (!navigator.onLine) return;
+    fetch('/api/admin/me', { credentials: 'same-origin', cache: 'no-store' })
+      .then(function (r) { box.hidden = !r.ok; })
+      .catch(function () {});
+  }
+
   async function startScanning() {
     ['pin', 'setup', 'pick'].forEach(hide);
     show('scan', 'open');
@@ -917,6 +935,7 @@
     $('menu-event').textContent = session.event ? session.event.name : '';
     $('menu-event-sub').textContent = session.event ? [session.event.venue, fmtWhen(session.event.startsAt)].filter(Boolean).join(' · ') : '';
     applyTestMode();
+    checkAdmin();
     tickets.clear(); byKey.clear(); outbox.clear();
     cursor = { rev: 0, id: 0 };
     try {
@@ -1025,7 +1044,7 @@
     $('search-clear').addEventListener('click', function () { $('search-input').value = ''; renderSearch(); $('search-input').focus(); });
     $('search-close').addEventListener('click', function () { closePages(); });
 
-    $('btn-menu').addEventListener('click', function () { renderRecent(); renderStatus(); openPage('menu'); });
+    $('btn-menu').addEventListener('click', function () { renderRecent(); renderStatus(); checkAdmin(); openPage('menu'); });
     function openSearch() { openPage('search'); $('search-input').value = ''; renderSearch(); setTimeout(function () { $('search-input').focus(); }, 50); }
     $('menu-close').addEventListener('click', function () { closePages(); });
     $('btn-camera').addEventListener('click', async function () {

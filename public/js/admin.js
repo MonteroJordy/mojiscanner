@@ -269,7 +269,11 @@
   // The sidebar layout every signed-in page uses. depth: 0 events, 1 an event, 2 a page inside an event.
   // Going deeper slides the page in from the right, going back from the left.
   var lastDepth = 0;
-  async function signOut() { await api('POST', '/api/admin/logout', {}); renderLogin(); }
+  async function signOut() { await api('POST', '/api/admin/logout', {}); lastStatus = null; renderLogin(); }
+
+  // One logo for the life of the page. Rebuilding it on every page change made the top bar blink and jump
+  // sideways while the new image loaded. width/height reserve its space before the first load.
+  var logoImg = el('img', { class: 'logo', src: '/brand/moji-logo.png', alt: 'Moji', width: 491, height: 96 });
 
   function shell(depth, active) {
     clearInterval(refreshTimer);
@@ -277,11 +281,12 @@
     active = active || 'events';
     root.textContent = '';
     var main = el('main', { class: 'main' });
-    if (pageChange && !reduceMotion) main.classList.add(depth > lastDepth ? 'enter-fwd' : depth < lastDepth ? 'enter-back' : 'enter-fade');
+    var sameLevel = depth === lastDepth;
+    if (pageChange && !reduceMotion && !sameLevel) main.classList.add(depth > lastDepth ? 'enter-fwd' : 'enter-back');
     lastDepth = depth;
     root.appendChild(el('div', { class: 'shell' }, [
       el('aside', { class: 'side' }, [
-        el('a', { href: '#/', 'aria-label': 'Events' }, [el('img', { class: 'logo', src: '/brand/moji-logo.png', alt: 'Moji' })]),
+        el('a', { href: '#/', 'aria-label': 'Events' }, [logoImg]),
         el('a', { class: 'nav' + (active === 'events' ? ' active' : ''), href: '#/', text: 'Events' }),
         el('a', { class: 'nav nav-status' + (active === 'status' ? ' active' : ''), href: '#/status' }, [el('span', { class: 'sdot ' + (lastOverall || ''), 'aria-hidden': 'true' }), 'Status']),
         el('a', { class: 'nav nav-door', href: '/', target: '_blank', rel: 'noopener', text: 'Door app' }),
@@ -296,7 +301,7 @@
     ]));
     if (toTop) { window.scrollTo(0, 0); toTop = false; }
     startStatusPoll();
-    freshPage = pageChange;
+    freshPage = pageChange && !sameLevel;
     pageChange = false;
     return main;
   }
@@ -350,6 +355,7 @@
   // says what to do. The page checks again every 15 seconds; the dot by "Status" in the menu follows it
   // from every other page too.
   var lastOverall = null;
+  var lastStatus = null; // the last /api/admin/status answer, drawn at once when Status opens again
   function paintDots(level) {
     lastOverall = level;
     Array.prototype.forEach.call(document.querySelectorAll('.nav-status .sdot'), function (d) { d.className = 'sdot ' + (level || ''); });
@@ -359,7 +365,7 @@
     if (statusPoll) return;
     var check = function () {
       if (document.visibilityState !== 'visible' || location.hash === '#/status') return;
-      api('GET', '/api/admin/status', null, { allow401: true, quiet: true }).then(function (st) { paintDots(st.overall); }, function (err) {
+      api('GET', '/api/admin/status', null, { allow401: true, quiet: true }).then(function (st) { lastStatus = st; paintDots(st.overall); }, function (err) {
         if (err.status === 401) { clearInterval(statusPoll); statusPoll = null; return; } // signed out
         paintDots('bad');
       });
@@ -374,6 +380,13 @@
     if (m < 60) return m + ' min';
     var h = Math.floor(m / 60);
     return h < 48 ? h + ' h ' + (m % 60) + ' min' : Math.floor(h / 24) + ' days';
+  }
+  // "Door ×7, VIP": repeated names counted, at most three kinds shown.
+  function phoneNames(list) {
+    var counts = {}, order = [];
+    list.forEach(function (d) { var k = d.name || 'Phone'; if (!counts[k]) { counts[k] = 0; order.push(k); } counts[k]++; });
+    var parts = order.map(function (k) { return counts[k] > 1 ? k + ' \u00d7' + counts[k] : k; });
+    return parts.length > 3 ? parts.slice(0, 3).join(', ') + ' +' + (parts.length - 3) + ' more' : parts.join(', ');
   }
   function fmtMB(mb) { return mb >= 1024 ? (Math.round(mb / 102.4) / 10) + ' GB' : mb + ' MB'; }
 
@@ -457,7 +470,7 @@
           el('span', { class: 'sdot ' + phoneLevel, 'aria-hidden': 'true' }),
           el('strong', { text: 'Door phones' }),
           el('span', { class: 'muted', text: !ph.signedIn ? 'None signed in' : n(ph.signedIn) + ' signed in' + (e.phase === 'doors' ? ' · ' + n(ph.active) + ' active now' : '') }),
-          el('span', { class: 'num', text: ph.list.map(function (d) { return d.name; }).join(', ') }),
+          el('span', { class: 'num', text: phoneNames(ph.list) }),
         ]));
         body.appendChild(el('section', { class: 'st-event ' + lvl }, [
           el('a', { class: 'st-event-head', href: '#/event/' + e.id }, [
@@ -489,14 +502,17 @@
         el('p', { text: 'Door phones keep scanning offline with the list they already have, and send their scans when it\'s back. Don\'t sign them out or close the door app. Then in Railway open mojiscanner → Deployments → ⋮ → Restart.' }),
       ]));
 
-      if (first) { stagger(body.children); first = false; }
+      first = false;
       checked.textContent = 'Checked ' + new Date(st.now).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
     }
 
     async function load() {
-      try { draw(await api('GET', '/api/admin/status', null, { quiet: !first })); }
+      try { lastStatus = await api('GET', '/api/admin/status', null, { quiet: !first }); draw(lastStatus); }
       catch (ex) { if (ex.message !== 'Sign in again') down(ex); }
     }
+    // The last answer goes up at once and refreshes in place; the very first visit shows that it's checking.
+    if (lastStatus) draw(lastStatus);
+    else body.appendChild(hero('wait', 'Checking\u2026', null));
     await load();
     refreshTimer = setInterval(function () { if (document.visibilityState === 'visible') load(); }, 15000);
   }
@@ -525,7 +541,7 @@
         pw.select();
       }
     } }, [
-      el('div', { class: 'brandline' }, [el('img', { class: 'logo', src: '/brand/moji-logo.png', alt: 'Moji' }), el('span', { class: 'sep' }), el('span', { class: 'label', text: 'Door admin' })]),
+      el('div', { class: 'brandline' }, [el('img', { class: 'logo', src: '/brand/moji-logo.png', alt: 'Moji', width: 491, height: 96 }), el('span', { class: 'sep' }), el('span', { class: 'label', text: 'Door admin' })]),
       el('h1', { text: 'Sign in' }),
       field('Admin password', pw),
       el('button', { class: 'primary lg', type: 'submit', text: 'Sign in' }),
