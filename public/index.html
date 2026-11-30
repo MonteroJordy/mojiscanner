@@ -168,6 +168,14 @@
           <label class="toggle-row"><input type="checkbox" id="set-test"><div class="grow"><div class="t">Test mode</div><div class="s">Check codes, nobody is let in</div></div><div class="switch"><span></span></div></label>
           <label class="toggle-row"><input type="checkbox" id="set-nocamera"><div class="grow"><div class="t">Handheld scanner</div><div class="s">Bluetooth scanner, not the camera</div></div><div class="switch"><span></span></div></label>
         </div>
+        <!-- Only on a phone that's also signed in to the admin (the organizer's). Staff never see it. -->
+        <div class="admin-links" id="admin-links" hidden>
+          <div class="d-label more-head">Admin</div>
+          <div>
+            <a class="toggle-row go-row" id="admin-status" href="/admin#/status" target="moji-admin"><div class="grow"><div class="t">Status</div><div class="s">Server, ticket sources and door phones</div></div><svg class="ico go-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg></a>
+            <a class="toggle-row go-row" id="admin-door" href="/admin" target="moji-admin"><div class="grow"><div class="t">Door</div><div class="s">PIN, phones and staff message</div></div><svg class="ico go-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg></a>
+          </div>
+        </div>
         <div class="grow-space"></div>
         <button type="button" class="signout" id="btn-logout">Sign out</button>
       </div>
