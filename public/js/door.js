@@ -694,14 +694,17 @@
     $('scan-hint').hidden = noCam;
     $('btn-camera').hidden = noCam;
     if (noCam) { $('btn-torch').hidden = true; if (scanner) scanner.stopCamera(); return; }
-    if (!scanner) scanner = new window.DoorScanner($('video'), function (text, method) { handleCode(text, method); });
+    if (!scanner) scanner = new window.DoorScanner($('video'), function (text, method) { handleCode(text, method); }, function (state) {
+      if (state === 'ended') cameraCutOff();
+    });
     try {
       var info = await scanner.start();
-      // Signed out or moved to another event while the camera was starting: don't leave it running.
-      if (!session || gone('scan')) { scanner.stopCamera(); return; }
+      // Signed out, moved to another event or left the app while the camera was starting: don't leave it running.
+      if (!session || gone('scan') || document.visibilityState === 'hidden') { scanner.stopCamera(); return; }
       $('btn-torch').hidden = !info.torch;
       $('video').classList.add('live');
     } catch (e) {
+      if (e && e.name === 'Superseded') return; // a newer start, or the app went to the background
       msg.textContent = '';
       msg.appendChild(el('p', { text: cameraProblem(e) }));
       msg.appendChild(el('button', { type: 'button', class: 'primary', text: 'Try again', onclick: startCamera }));
@@ -709,6 +712,36 @@
       $('frame').hidden = true; // no camera picture: an empty frame would only suggest pointing at it
       $('scan-hint').hidden = true;
     }
+  }
+
+  // Phones stop the camera when you leave the app (another app, the lock button, a call) and don't always
+  // hand it back: the picture freezes or goes black. So the camera is let go when the app is hidden and
+  // opened fresh when it's back on screen.
+  var cameraAsleep = false;
+  var lastCutOff = 0;
+  function sleepCamera() {
+    if (!scanner) return;
+    cameraAsleep = true;
+    scanner.stopCamera();
+  }
+  function wakeCamera() {
+    if (!session || gone('scan') || settings.nocamera) return;
+    if (cameraAsleep || !scanner || !scanner.isLive()) { cameraAsleep = false; startCamera(); }
+  }
+  // The phone took the camera away while the app was open: get it back once; if it keeps going, say so.
+  function cameraCutOff() {
+    if (document.visibilityState === 'hidden') { cameraAsleep = true; return; }
+    var now = Date.now();
+    if (now - lastCutOff < 5000) {
+      var msg = $('camera-msg');
+      msg.textContent = '';
+      msg.appendChild(el('p', { text: 'The camera stopped. Tap Try again, or use Find guest.' }));
+      msg.appendChild(el('button', { type: 'button', class: 'primary', text: 'Try again', onclick: startCamera }));
+      msg.hidden = false;
+      return;
+    }
+    lastCutOff = now;
+    wakeCamera();
   }
 
   async function keepAwake() {
@@ -1070,8 +1103,11 @@
     window.addEventListener('online', function () { setOnline(true); syncNow(); });
     window.addEventListener('offline', function () { setOnline(false); });
     document.addEventListener('visibilitychange', function () {
-      if (document.visibilityState === 'visible' && session) { keepAwake(); syncNow(); }
+      if (document.visibilityState === 'visible' && session) { keepAwake(); syncNow(); wakeCamera(); }
+      else if (document.visibilityState === 'hidden') sleepCamera();
     });
+    // Back from the browser's page cache (back/forward): the camera didn't come with it.
+    window.addEventListener('pageshow', function (e) { if (e.persisted && session) wakeCamera(); });
   }
 
   bind();

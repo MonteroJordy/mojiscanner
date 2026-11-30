@@ -30,6 +30,7 @@
 
   DoorScanner.prototype.start = async function (deviceId) {
     this.stopCamera();
+    var token = this.startToken; // stopCamera() bumped it: a later stop or start makes this one stale
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       throw new Error(location.protocol === 'https:' || location.hostname === 'localhost'
         ? 'This browser has no camera access.'
@@ -38,8 +39,17 @@
     var video = deviceId
       ? { deviceId: { exact: deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } }
       : { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } };
-    this.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: video });
+    var stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: video });
+    if (token !== this.startToken) {
+      // The app was hidden, or another start began, while the phone was opening the camera: let this one go.
+      stream.getTracks().forEach(function (t) { t.stop(); });
+      var stale = new Error('The camera was restarted.'); stale.name = 'Superseded'; throw stale;
+    }
+    this.stream = stream;
     this.track = this.stream.getVideoTracks()[0];
+    var me = this, track = this.track;
+    // The phone can take the camera away while the app is open (a call, Siri, another app). stop() doesn't fire this.
+    track.addEventListener('ended', function () { if (me.track === track) me.onStatus('ended'); });
     var settings = this.track.getSettings ? this.track.getSettings() : {};
     this.deviceId = settings.deviceId || deviceId || null;
     this.video.srcObject = this.stream;
@@ -107,7 +117,14 @@
   DoorScanner.prototype.pause = function () { this.paused = true; };
   DoorScanner.prototype.resume = function () { this.paused = false; };
 
+  /** True while the picture is really coming in: phones freeze or end the camera when the app was in the background. */
+  DoorScanner.prototype.isLive = function () {
+    var t = this.track;
+    return !!(this.running && t && t.readyState === 'live' && !t.muted && this.video && !this.video.paused);
+  };
+
   DoorScanner.prototype.stopCamera = function () {
+    this.startToken = (this.startToken || 0) + 1;
     this.running = false;
     if (this.stream) this.stream.getTracks().forEach(function (t) { t.stop(); });
     this.stream = null;
