@@ -383,6 +383,12 @@ body.door { overflow: hidden; height: 100%; }
 .toggle-row input:checked + .grow + .switch span::after { content: 'ON'; }
 .toggle-row input:focus-visible + .grow + .switch { outline: 2px solid var(--text); outline-offset: 2px; }
 .signout { height: 50px; width: 100%; flex: none; border-radius: var(--r); border: 1.5px solid var(--line); font-size: clamp(13.5px, 4.16vw, 18px); margin-top: 18px; }
+/* More → Admin, on the organizer's phone only: rows that open the admin in its own tab. */
+.admin-links { display: flex; flex-direction: column; gap: 10px; }
+a.go-row { color: inherit; text-decoration: none; }
+a.go-row:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; border-radius: 6px; }
+.go-ico { width: 20px; height: 20px; color: var(--muted); }
+@media (hover: hover) { a.go-row:hover .go-ico { color: var(--text); } }
 
 /* confirm sheet */
 .d-ask { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, .62); display: flex; align-items: flex-end; justify-content: center; }
@@ -819,6 +825,7 @@ table.map td.sample { font-family: var(--mono); font-size: 12.5px; color: var(--
 .status-hero.warn .sd { background: var(--warn); }
 .status-hero.bad { border-color: var(--dup); background: color-mix(in srgb, var(--dup) 9%, transparent); }
 .status-hero.bad .sd { background: var(--dup); }
+.status-hero.wait .sd { background: var(--muted); }
 .status-hero h2 { font-size: clamp(22px, 3vw, 28px); font-weight: 900; letter-spacing: -0.01em; line-height: 1.25; }
 .status-hero p { margin: 6px 0 0; color: var(--muted); font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
 .chk-list { list-style: none; margin: 0 0 36px; padding: 0; border: 1.5px solid var(--line); border-radius: var(--r-lg); overflow: hidden; }
@@ -848,7 +855,7 @@ table.map td.sample { font-family: var(--mono); font-size: 12.5px; color: var(--
 .ev-chk-list { list-style: none; margin: 0; padding: 4px 20px; }
 .ev-chk { display: grid; grid-template-columns: 10px 8.5rem minmax(0, 1fr) auto; column-gap: 14px; align-items: center; padding: 11px 0; border-top: 1px solid var(--line); font-size: 14.5px; }
 .ev-chk:first-child { border-top: 0; }
-.ev-chk .num { font-family: var(--mono); font-size: 12.5px; color: var(--muted); text-align: right; overflow-wrap: anywhere; }
+.ev-chk .num { font-family: var(--mono); font-size: 12.5px; color: var(--muted); text-align: right; overflow-wrap: anywhere; max-width: 18rem; }
 .srv-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 16px 28px; margin: 0 0 36px; }
 .srv-facts dt { margin-bottom: 4px; font-family: var(--mono); font-size: 10.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
 .srv-facts dd { margin: 0; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
@@ -866,7 +873,7 @@ table.map td.sample { font-family: var(--mono); font-size: 12.5px; color: var(--
   .st-event-head .evs-count { grid-area: count; }
   .st-event-head .chev { grid-area: chev; }
   .ev-chk-list { padding: 4px 16px; }
-  .ev-chk { grid-template-columns: 10px minmax(0, 1fr) auto; grid-template-areas: "dot name num" ". line line"; row-gap: 2px; }
+  .ev-chk { grid-template-columns: 10px max-content minmax(0, 1fr); grid-template-areas: "dot name num" ". line line"; row-gap: 2px; }
   .ev-chk > .sdot { grid-area: dot; }
   .ev-chk > strong { grid-area: name; }
   .ev-chk > .muted { grid-area: line; }
@@ -929,7 +936,8 @@ pre.json { background: var(--bg); border: 1px solid var(--line); border-radius: 
   .ev-row.ev-head .ev-src { display: none; }
 }
 @media (max-width: 900px) {
-  .shell { display: block; }
+  .shell { display: flex; flex-direction: column; }
+  .shell > .main { flex: 1 0 auto; }
   .side { position: static; height: auto; flex-direction: row; align-items: center; flex-wrap: wrap; gap: 6px; padding: calc(12px + env(safe-area-inset-top)) 14px 12px 16px; border-right: 0; border-bottom: 1px solid var(--line); }
   .side .logo { margin: 0 12px 0 0; }
   .side .me { margin: 0 0 0 auto; border-top: 0; padding: 0; display: flex; align-items: center; gap: 10px; }
